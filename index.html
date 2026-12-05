@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rekap Lembur Karyawan</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f4;--ink:#14213d;--muted:#5b6678;--line:#cfd6df;--accent:#ffc20e}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
+header{background:var(--ink);color:#fff;padding:16px 20px;display:flex;align-items:center;gap:16px;border-bottom:4px solid var(--accent)}
+header img{height:52px;max-width:140px;object-fit:contain;background:#fff;border-radius:6px;padding:4px}
+header h1{margin:0;font:700 clamp(24px,5vw,36px)/1.1 "Barlow Condensed",sans-serif}
+header p{margin:4px 0 0;color:#c5cddb}
+main{max-width:520px;margin:0 auto;padding:20px}
+section{background:#fff;border:1px solid var(--line);border-radius:6px;padding:20px}
+label{display:block;font-weight:600;margin:14px 0 4px}label:first-child{margin-top:0}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff;color:inherit}
+input:focus-visible,button:focus-visible{outline:3px solid #2b6cff;outline-offset:2px}
+.row{display:flex;gap:12px}.row>div{flex:1;min-width:0}.row label{margin-top:14px}
+#tot{margin:10px 0 0;color:var(--muted);font-weight:600}
+input[type=file]{padding:10px}
+#pv{display:block;margin-top:10px;max-width:100%;max-height:260px;border-radius:6px;border:1px solid var(--line)}
+#info{color:var(--muted);font-size:14px;margin:6px 0 0}
+.go{margin-top:18px;width:100%;padding:14px;border:0;border-radius:6px;background:var(--ink);color:#fff;font:600 16px Barlow,sans-serif;cursor:pointer}
+.go:disabled{opacity:.45;cursor:not-allowed}
+#msg{margin-top:12px;padding:10px 12px;border-radius:6px}
+.ok{background:#e3f4ec;color:#145c3a}.err{background:#f8e6e7;color:#8f2226}
+</style>
+</head>
+<body>
+<header>
+  <!-- Upload file logo ke GitHub dengan nama logo.png (satu folder dengan file ini) -->
+  <img src="logo.png" alt="Logo perusahaan" onerror="this.remove()">
+  <div><h1>Rekap Lembur Karyawan</h1><p>Isi data lembur dan unggah foto bukti.</p></div>
+</header>
+<main>
+  <form id="f"><section>
+    <label for="nama">Nama lengkap lu menn</label>
+    <input id="nama" required maxlength="80" autocomplete="name">
+    <label for="tgl">Tanggal lembur???</label>
+    <input id="tgl" type="date" required>
+    <div class="row">
+      <div><label for="masuk">Jam masuknya coyyy</label><input id="masuk" type="time" required></div>
+      <div><label for="pulang">Jam pulang(jangan nipu y!!)</label><input id="pulang" type="time" required></div>
+    </div>
+    <p id="tot" hidden></p>
+    <label for="foto">Pap bukti lembur</label>
+    <input id="foto" type="file" accept="image/*" required>
+    <img id="pv" alt="Pratinjau foto bukti" hidden>
+    <p id="info" hidden></p>
+    <button class="go" id="btn">Kirim data lembur</button>
+    <div id="msg" hidden role="status"></div>
+  </section></form>
+</main>
+
+<script>
+// Ganti dengan URL Web App dari Google Apps Script (lihat panduan)
+const API_URL = "https://script.google.com/macros/s/AKfycbx3KhMdrDlIiXhWzufrh9YfDRoal55sKTWW6pmRdctOH6do9_P_LwOF13JPAJkYZcCb/exec";
+const MAX_SISI = 1280; // sisi terpanjang foto setelah dikompres (piksel)
+
+const $ = id => document.getElementById(id);
+const say = (t, c) => { const m = $("msg"); m.textContent = t; m.className = c || ""; m.hidden = !t; };
+let fotoB64 = "";
+
+const pad = n => String(n).padStart(2, "0");
+const now = new Date();
+const today = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+$("tgl").value = today; $("tgl").max = today;
+
+// total jam lembur ditampilkan langsung (aman untuk lembur yang lewat tengah malam)
+function hitung() {
+  const a = $("masuk").value, b = $("pulang").value, t = $("tot");
+  if (!a || !b || a === b) { t.hidden = true; return; }
+  const m = s => Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
+  const jam = ((m(b) - m(a) + 1440) % 1440) / 60;
+  t.textContent = "Total lembur: " + jam.toLocaleString("id-ID", { maximumFractionDigits: 2 }) + " jam"; t.hidden = false;
+}
+$("masuk").oninput = $("pulang").oninput = hitung;
+
+// foto dikecilkan dulu di HP/komputer supaya upload cepat dan hemat kuota
+function kompres(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, MAX_SISI / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      c.getContext("2d").drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL("image/jpeg", 0.72));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("Foto tidak bisa dibaca. Coba pilih foto lain.")); };
+    img.src = url;
+  });
+}
+
+$("foto").onchange = async () => {
+  fotoB64 = ""; $("pv").hidden = true; $("info").hidden = true; say("");
+  const f = $("foto").files[0];
+  if (!f) return;
+  try {
+    const d = await kompres(f);
+    fotoB64 = d.split(",")[1];
+    $("pv").src = d; $("pv").hidden = false;
+    $("info").textContent = "Ukuran foto setelah dikompres: " + Math.round(fotoB64.length * 0.75 / 1024) + " KB"; $("info").hidden = false;
+  } catch (e) { say(e.message, "err"); $("foto").value = ""; }
+};
+
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  if (API_URL.includes("PASTE_URL")) return say("URL Web App belum diisi di file ini. Hubungi admin.", "err");
+  if (!fotoB64) return say("Foto bukti lembur wajib diunggah.", "err");
+  $("btn").disabled = true; say("Mengunggah data dan foto, mohon tunggu…", "ok");
+  try {
+    const r = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" }, // text/plain agar tidak kena preflight CORS
+      body: JSON.stringify({ nama: $("nama").value.trim(), tanggal: $("tgl").value, masuk: $("masuk").value, pulang: $("pulang").value, foto: fotoB64 })
+    });
+    const res = await r.json();
+    if (res.ok) {
+      say("Berhasil! Lembur " + res.total.toLocaleString("id-ID", { maximumFractionDigits: 2 }) + " jam tercatat untuk " + $("nama").value.trim() + ".", "ok");
+      $("f").reset(); $("tgl").value = today; fotoB64 = ""; $("pv").hidden = true; $("info").hidden = true; $("tot").hidden = true;
+    } else say(res.error || "Gagal menyimpan.", "err");
+  } catch (err) {
+    say("Tidak bisa terhubung ke server. Pastikan akses Web App diatur ke Anyone, lalu coba lagi.", "err");
+  }
+  $("btn").disabled = false;
+};
+</script>
+</body>
+</html>
